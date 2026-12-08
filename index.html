@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#14315c">
+  <meta name="description" content="Quesitos: encuestas privadas para tu grupo">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>Quesitos</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Bungee&display=swap"
+    rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      background: #14315c;
+      color: #fff;
+      font: 16px/1.45 Fredoka, system-ui, sans-serif;
+      min-height: 100vh
+    }
+
+    main {
+      max-width: 760px;
+      margin: auto;
+      padding: 24px 16px
+    }
+
+    h1 {
+      font: 28px Bungee, sans-serif;
+      margin: 0
+    }
+
+    .muted {
+      color: #c8d6e8
+    }
+
+    .panel {
+      background: #ffffff12;
+      border: 1px solid #ffffff25;
+      border-radius: 18px;
+      padding: 20px;
+      margin-top: 18px
+    }
+
+    label {
+      display: block;
+      margin: 12px 0 5px
+    }
+
+    input,
+    button {
+      font: inherit;
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 13px
+    }
+
+    input {
+      width: 100%;
+      background: #fff;
+      color: #172033
+    }
+
+    button {
+      font-weight: 600;
+      background: #ffd23f;
+      color: #172033;
+      cursor: pointer
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: wait
+    }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap
+    }
+
+    .row button {
+      margin-top: 12px
+    }
+
+    .error {
+      color: #ffd0d0;
+      min-height: 1.5em
+    }
+
+    .hidden {
+      display: none !important
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px
+    }
+
+    #app {
+      margin-top: 20px
+    }
+
+    code {
+      overflow-wrap: anywhere
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <header>
+      <h1>Quesitos</h1><span class="muted">Grupo privado</span>
+    </header>
+    <section id="login" class="panel">
+      <h2>Iniciar sesión</h2>
+      <p class="muted">Entra con el nombre de usuario y la contraseña que te ha facilitado el administrador.</p>
+      <form id="loginForm"><label for="username">Usuario</label><input id="username" autocomplete="username"
+          maxlength="30" required><label for="password">Contraseña</label><input id="password" type="password"
+          autocomplete="current-password" required>
+        <div class="row"><button id="loginButton" type="submit">Entrar</button></div>
+        <p id="loginError" class="error" role="alert"></p>
+      </form>
+    </section>
+    <section id="app" class="hidden">
+      <div class="panel">
+        <div class="row" style="justify-content:space-between">
+          <div>Sesión iniciada como <strong id="currentUser"></strong></div><button id="logout">Cerrar sesión</button>
+        </div>
+        <p class="muted">La autenticación privada está conectada. El siguiente paso de integración es migrar aquí el
+          diseñador, las encuestas y las votaciones del prototipo original.</p>
+        <div id="adminArea" class="hidden">
+          <h2>Administración</h2>
+          <p class="muted">Las cuentas se crean mediante una función segura del servidor. No hay registro público ni
+            envío de correos.</p>
+          <form id="createUserForm"><label for="newUsername">Nombre de usuario</label><input id="newUsername"
+              maxlength="30" required><label for="newPassword">Contraseña inicial</label><input id="newPassword"
+              type="password" minlength="10" required>
+            <div class="row"><button type="submit" id="createUserButton">Crear cuenta</button></div>
+            <p id="createUserMessage" class="error" role="status"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+    <p class="muted" style="font-size:13px;margin-top:20px">Quesitos · Acceso solo por invitación</p>
+  </main>
+
+</body>
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+  // Copia aquí los datos públicos del proyecto Supabase. La clave service_role NUNCA va aquí.
+  const SUPABASE_URL = 'https://vglviwnlosqggmqlulob.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_Uq5ZDNgqKOkD4bwBUuveMA_VD44fm9m';
+  const configured = !SUPABASE_URL.includes('TU-PROYECTO') && !SUPABASE_ANON_KEY.includes('TU_CLAVE');
+  const $ = id => document.getElementById(id);
+  const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+  let profile = null;
+  function showSession(session) {
+    $('login').classList.toggle('hidden', !!session); $('app').classList.toggle('hidden', !session);
+    if (session) { $('currentUser').textContent = profile?.username || session.user.email; $('adminArea').classList.toggle('hidden', profile?.role !== 'admin'); }
+  }
+  async function loadProfile(user) { const { data, error } = await supabase.from('profiles').select('username,role,active').eq('id', user.id).single(); if (error) throw error; if (!data.active) throw new Error('Esta cuenta está desactivada.'); profile = data; }
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault(); $('loginError').textContent = ''; if (!configured) { $('loginError').textContent = 'Falta configurar la URL y la clave pública de Supabase. Consulta README.md.'; return; }
+    const username = $('username').value.trim().toLowerCase(); const password = $('password').value; $('loginButton').disabled = true;
+    try { const { data, error } = await supabase.auth.signInWithPassword({ email: `${username}@quesitos.app`, password }); if (error) throw error; await loadProfile(data.user); showSession(data.session); }
+    catch (err) { $('loginError').textContent = err.message || 'No se ha podido iniciar sesión.'; await supabase.auth.signOut(); }
+    finally { $('loginButton').disabled = false; }
+  });
+  $('logout').addEventListener('click', async () => { await supabase.auth.signOut(); profile = null; showSession(null); });
+  $('createUserForm').addEventListener('submit', async e => {
+    e.preventDefault(); $('createUserMessage').textContent = ''; const username = $('newUsername').value.trim().toLowerCase(); const password = $('newPassword').value; $('createUserButton').disabled = true;
+    try { const { data, error } = await supabase.functions.invoke('create-user', { body: { username, password } }); if (error) throw error; if (data?.error) throw new Error(data.error); $('createUserMessage').textContent = `Cuenta ${username} creada. Comparte las credenciales de forma privada.`; $('createUserForm').reset(); }
+    catch (err) { $('createUserMessage').textContent = err.message || 'No se pudo crear la cuenta.'; }
+    finally { $('createUserButton').disabled = false; }
+  });
+  if (configured) { const { data: { session } } = await supabase.auth.getSession(); if (session) { try { await loadProfile(session.user); showSession(session); } catch { await supabase.auth.signOut(); showSession(null); } } else showSession(null); supabase.auth.onAuthStateChange(async (_event, session) => { if (!session) { profile = null; showSession(null); } }); }
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { }));
+</script>
+
+</html>
